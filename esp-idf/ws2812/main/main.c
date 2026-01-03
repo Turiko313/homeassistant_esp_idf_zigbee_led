@@ -1,6 +1,6 @@
 /*
  * ESP32-H2 Zigbee WS2812 LED Strip Controller
- * Version avec support des effets et persistance NVS
+ * Version avec support des effets, persistance NVS et segments
  */
 
 #include "main.h"
@@ -50,6 +50,18 @@ static uint8_t attr_speed_meteor = 128;
 static uint8_t attr_speed_breathing = 128;
 static uint8_t attr_speed_colorwipe = 128;
 
+// Attributs segments (0xF010-0xF017)
+// Format segment_config: [start:8][end:8][effect:8][speed:8] = U32
+// Format segment_color:  [R:8][G:8][B:8][enabled:8] = U32
+static uint32_t attr_segment_0_config = 0;
+static uint32_t attr_segment_0_color = 0;
+static uint32_t attr_segment_1_config = 0;
+static uint32_t attr_segment_1_color = 0;
+static uint32_t attr_segment_2_config = 0;
+static uint32_t attr_segment_2_color = 0;
+static uint32_t attr_segment_3_config = 0;
+static uint32_t attr_segment_3_color = 0;
+
 /* ==================== NVS Persistance ==================== */
 
 void nvs_save_state(const light_state_t *state)
@@ -74,6 +86,16 @@ void nvs_save_state(const light_state_t *state)
     nvs_set_u8(handle, NVS_KEY_SPEED_BREATH, state->speed_breathing);
     nvs_set_u8(handle, NVS_KEY_SPEED_WIPE, state->speed_colorwipe);
     
+    // Sauvegarder segments
+    nvs_set_u32(handle, "seg0_cfg", attr_segment_0_config);
+    nvs_set_u32(handle, "seg0_col", attr_segment_0_color);
+    nvs_set_u32(handle, "seg1_cfg", attr_segment_1_config);
+    nvs_set_u32(handle, "seg1_col", attr_segment_1_color);
+    nvs_set_u32(handle, "seg2_cfg", attr_segment_2_config);
+    nvs_set_u32(handle, "seg2_col", attr_segment_2_color);
+    nvs_set_u32(handle, "seg3_cfg", attr_segment_3_config);
+    nvs_set_u32(handle, "seg3_col", attr_segment_3_color);
+    
     nvs_commit(handle);
     nvs_close(handle);
     ESP_LOGI(TAG, "Etat sauvegarde en NVS");
@@ -90,6 +112,7 @@ void nvs_load_state(light_state_t *state)
     
     uint8_t val8;
     uint16_t val16;
+    uint32_t val32;
     
     if (nvs_get_u8(handle, NVS_KEY_ON_OFF, &val8) == ESP_OK) state->on_off = (val8 != 0);
     if (nvs_get_u8(handle, NVS_KEY_LEVEL, &val8) == ESP_OK) state->level = val8;
@@ -103,6 +126,16 @@ void nvs_load_state(light_state_t *state)
     if (nvs_get_u8(handle, NVS_KEY_SPEED_METEOR, &val8) == ESP_OK) state->speed_meteor = val8;
     if (nvs_get_u8(handle, NVS_KEY_SPEED_BREATH, &val8) == ESP_OK) state->speed_breathing = val8;
     if (nvs_get_u8(handle, NVS_KEY_SPEED_WIPE, &val8) == ESP_OK) state->speed_colorwipe = val8;
+    
+    // Charger segments
+    if (nvs_get_u32(handle, "seg0_cfg", &val32) == ESP_OK) attr_segment_0_config = val32;
+    if (nvs_get_u32(handle, "seg0_col", &val32) == ESP_OK) attr_segment_0_color = val32;
+    if (nvs_get_u32(handle, "seg1_cfg", &val32) == ESP_OK) attr_segment_1_config = val32;
+    if (nvs_get_u32(handle, "seg1_col", &val32) == ESP_OK) attr_segment_1_color = val32;
+    if (nvs_get_u32(handle, "seg2_cfg", &val32) == ESP_OK) attr_segment_2_config = val32;
+    if (nvs_get_u32(handle, "seg2_col", &val32) == ESP_OK) attr_segment_2_color = val32;
+    if (nvs_get_u32(handle, "seg3_cfg", &val32) == ESP_OK) attr_segment_3_config = val32;
+    if (nvs_get_u32(handle, "seg3_col", &val32) == ESP_OK) attr_segment_3_color = val32;
     
     nvs_close(handle);
     ESP_LOGI(TAG, "Etat charge depuis NVS: on=%d, level=%d, effect=%d", 
@@ -183,8 +216,8 @@ static void update_led_strip(void)
         return;
     }
     
-    if (light_state.effect_id != EFFECT_NONE && effects_is_active()) {
-        ESP_LOGI(TAG, "Effet actif: %d", light_state.effect_id);
+    if (effects_segments_active() || (light_state.effect_id != EFFECT_NONE && effects_is_active())) {
+        ESP_LOGI(TAG, "Effet/Segments actif");
         return;
     }
     
@@ -197,6 +230,29 @@ static void update_led_strip(void)
         led_strip_set_pixel(led_strip, i, r, g, b);
     }
     led_strip_refresh(led_strip);
+}
+
+// Appliquer la config d'un segment depuis les attributs U32
+static void apply_segment_from_attrs(uint8_t seg_id, uint32_t config, uint32_t color)
+{
+    uint8_t start = (config >> 24) & 0xFF;
+    uint8_t end = (config >> 16) & 0xFF;
+    uint8_t effect = (config >> 8) & 0xFF;
+    uint8_t speed = config & 0xFF;
+    
+    uint8_t r = (color >> 24) & 0xFF;
+    uint8_t g = (color >> 16) & 0xFF;
+    uint8_t b = (color >> 8) & 0xFF;
+    uint8_t enabled = color & 0xFF;
+    
+    if (enabled && end > start && effect < EFFECT_MAX) {
+        effects_set_segment(seg_id, start, end, (effect_type_t)effect, speed, r, g, b);
+        ESP_LOGI(TAG, "Segment %d: %d-%d, effet=%d, speed=%d, RGB(%d,%d,%d)", 
+                 seg_id, start, end, effect, speed, r, g, b);
+    } else {
+        effects_segment_enable(seg_id, false);
+        ESP_LOGI(TAG, "Segment %d desactive", seg_id);
+    }
 }
 
 /* ==================== Zigbee Handlers ==================== */
@@ -231,6 +287,7 @@ static esp_err_t zb_attribute_handler(const esp_zb_zcl_set_attr_value_message_t 
                 } else if (!new_on && light_state.on_off) {
                     light_state.on_off = false;
                     reset_effect_to_none();
+                    effects_segments_disable_all();
                 } else {
                     light_state.on_off = new_on;
                 }
@@ -257,7 +314,7 @@ static esp_err_t zb_attribute_handler(const esp_zb_zcl_set_attr_value_message_t 
                 save_state = true;
             }
         }
-        // COLOR + EFFECTS
+        // COLOR + EFFECTS + SEGMENTS
         else if (message->info.cluster == ESP_ZB_ZCL_CLUSTER_ID_COLOR_CONTROL) {
             // Color X
             if (message->attribute.id == ESP_ZB_ZCL_ATTR_COLOR_CONTROL_CURRENT_X_ID) {
@@ -265,7 +322,7 @@ static esp_err_t zb_attribute_handler(const esp_zb_zcl_set_attr_value_message_t 
                 uint8_t r, g, b;
                 xy_to_rgb(light_state.color_x, light_state.color_y, light_state.level, &r, &g, &b);
                 effects_set_base_color(r, g, b);
-                if (light_state.on_off && light_state.effect_id == EFFECT_NONE) {
+                if (light_state.on_off && light_state.effect_id == EFFECT_NONE && !effects_segments_active()) {
                     for (int i = 0; i < LED_STRIP_LENGTH; i++) led_strip_set_pixel(led_strip, i, r, g, b);
                     led_strip_refresh(led_strip);
                 }
@@ -277,7 +334,7 @@ static esp_err_t zb_attribute_handler(const esp_zb_zcl_set_attr_value_message_t 
                 uint8_t r, g, b;
                 xy_to_rgb(light_state.color_x, light_state.color_y, light_state.level, &r, &g, &b);
                 effects_set_base_color(r, g, b);
-                if (light_state.on_off && light_state.effect_id == EFFECT_NONE) {
+                if (light_state.on_off && light_state.effect_id == EFFECT_NONE && !effects_segments_active()) {
                     for (int i = 0; i < LED_STRIP_LENGTH; i++) led_strip_set_pixel(led_strip, i, r, g, b);
                     led_strip_refresh(led_strip);
                 }
@@ -289,6 +346,11 @@ static esp_err_t zb_attribute_handler(const esp_zb_zcl_set_attr_value_message_t 
                 ESP_LOGI(TAG, "Effet: %d", new_effect);
                 
                 if (new_effect < EFFECT_MAX) {
+                    // Desactiver segments si on active un effet global
+                    if (new_effect != EFFECT_NONE) {
+                        effects_segments_disable_all();
+                    }
+                    
                     light_state.effect_id = new_effect;
                     attr_effect_value = new_effect;
                     
@@ -361,6 +423,62 @@ static esp_err_t zb_attribute_handler(const esp_zb_zcl_set_attr_value_message_t 
                 if (light_state.effect_id == EFFECT_COLOR_WIPE) effects_set_speed(light_state.speed_colorwipe);
                 save_state = true;
             }
+            // Segment 0 Config (0xF010)
+            else if (message->attribute.id == 0xF010) {
+                attr_segment_0_config = *(uint32_t *)message->attribute.data.value;
+                apply_segment_from_attrs(0, attr_segment_0_config, attr_segment_0_color);
+                if (!light_state.on_off) { light_state.on_off = true; }
+                save_state = true;
+            }
+            // Segment 0 Color (0xF011)
+            else if (message->attribute.id == 0xF011) {
+                attr_segment_0_color = *(uint32_t *)message->attribute.data.value;
+                apply_segment_from_attrs(0, attr_segment_0_config, attr_segment_0_color);
+                if (!light_state.on_off) { light_state.on_off = true; }
+                save_state = true;
+            }
+            // Segment 1 Config (0xF012)
+            else if (message->attribute.id == 0xF012) {
+                attr_segment_1_config = *(uint32_t *)message->attribute.data.value;
+                apply_segment_from_attrs(1, attr_segment_1_config, attr_segment_1_color);
+                if (!light_state.on_off) { light_state.on_off = true; }
+                save_state = true;
+            }
+            // Segment 1 Color (0xF013)
+            else if (message->attribute.id == 0xF013) {
+                attr_segment_1_color = *(uint32_t *)message->attribute.data.value;
+                apply_segment_from_attrs(1, attr_segment_1_config, attr_segment_1_color);
+                if (!light_state.on_off) { light_state.on_off = true; }
+                save_state = true;
+            }
+            // Segment 2 Config (0xF014)
+            else if (message->attribute.id == 0xF014) {
+                attr_segment_2_config = *(uint32_t *)message->attribute.data.value;
+                apply_segment_from_attrs(2, attr_segment_2_config, attr_segment_2_color);
+                if (!light_state.on_off) { light_state.on_off = true; }
+                save_state = true;
+            }
+            // Segment 2 Color (0xF015)
+            else if (message->attribute.id == 0xF015) {
+                attr_segment_2_color = *(uint32_t *)message->attribute.data.value;
+                apply_segment_from_attrs(2, attr_segment_2_config, attr_segment_2_color);
+                if (!light_state.on_off) { light_state.on_off = true; }
+                save_state = true;
+            }
+            // Segment 3 Config (0xF016)
+            else if (message->attribute.id == 0xF016) {
+                attr_segment_3_config = *(uint32_t *)message->attribute.data.value;
+                apply_segment_from_attrs(3, attr_segment_3_config, attr_segment_3_color);
+                if (!light_state.on_off) { light_state.on_off = true; }
+                save_state = true;
+            }
+            // Segment 3 Color (0xF017)
+            else if (message->attribute.id == 0xF017) {
+                attr_segment_3_color = *(uint32_t *)message->attribute.data.value;
+                apply_segment_from_attrs(3, attr_segment_3_config, attr_segment_3_color);
+                if (!light_state.on_off) { light_state.on_off = true; }
+                save_state = true;
+            }
         }
     }
 
@@ -400,10 +518,15 @@ void esp_zb_app_signal_handler(esp_zb_app_signal_t *signal_struct)
                 esp_zb_bdb_start_top_level_commissioning(ESP_ZB_BDB_MODE_NETWORK_STEERING);
             } else {
                 ESP_LOGI(TAG, "Redemarrage - restauration etat");
-                // Restaurer l'etat apres connexion
                 if (light_state.on_off) {
                     effects_set_brightness(light_state.level);
-                    if (light_state.effect_id != EFFECT_NONE) {
+                    // Restaurer segments si actifs
+                    apply_segment_from_attrs(0, attr_segment_0_config, attr_segment_0_color);
+                    apply_segment_from_attrs(1, attr_segment_1_config, attr_segment_1_color);
+                    apply_segment_from_attrs(2, attr_segment_2_config, attr_segment_2_color);
+                    apply_segment_from_attrs(3, attr_segment_3_config, attr_segment_3_color);
+                    
+                    if (!effects_segments_active() && light_state.effect_id != EFFECT_NONE) {
                         effects_start((effect_type_t)light_state.effect_id, get_current_effect_speed());
                     }
                     update_led_strip();
@@ -453,7 +576,7 @@ static void esp_zb_task(void *pvParameters)
     esp_zb_attribute_list_t *level_cluster = esp_zb_level_cluster_create(&light_cfg.level_cfg);
     esp_zb_attribute_list_t *color_cluster = esp_zb_color_control_cluster_create(&light_cfg.color_cfg);
     
-    // Attributs manufacturer pour effets et vitesses (0xF000-0xF007)
+    // Attributs effets (0xF000-0xF007)
     esp_zb_cluster_add_manufacturer_attr(color_cluster, ESP_ZB_ZCL_CLUSTER_ID_COLOR_CONTROL,
         0xF000, 0x1234, ESP_ZB_ZCL_ATTR_TYPE_U8, ESP_ZB_ZCL_ATTR_ACCESS_READ_WRITE, &attr_effect_value);
     esp_zb_cluster_add_manufacturer_attr(color_cluster, ESP_ZB_ZCL_CLUSTER_ID_COLOR_CONTROL,
@@ -470,6 +593,24 @@ static void esp_zb_task(void *pvParameters)
         0xF006, 0x1234, ESP_ZB_ZCL_ATTR_TYPE_U8, ESP_ZB_ZCL_ATTR_ACCESS_READ_WRITE, &attr_speed_breathing);
     esp_zb_cluster_add_manufacturer_attr(color_cluster, ESP_ZB_ZCL_CLUSTER_ID_COLOR_CONTROL,
         0xF007, 0x1234, ESP_ZB_ZCL_ATTR_TYPE_U8, ESP_ZB_ZCL_ATTR_ACCESS_READ_WRITE, &attr_speed_colorwipe);
+
+    // Attributs segments (0xF010-0xF017)
+    esp_zb_cluster_add_manufacturer_attr(color_cluster, ESP_ZB_ZCL_CLUSTER_ID_COLOR_CONTROL,
+        0xF010, 0x1234, ESP_ZB_ZCL_ATTR_TYPE_U32, ESP_ZB_ZCL_ATTR_ACCESS_READ_WRITE, &attr_segment_0_config);
+    esp_zb_cluster_add_manufacturer_attr(color_cluster, ESP_ZB_ZCL_CLUSTER_ID_COLOR_CONTROL,
+        0xF011, 0x1234, ESP_ZB_ZCL_ATTR_TYPE_U32, ESP_ZB_ZCL_ATTR_ACCESS_READ_WRITE, &attr_segment_0_color);
+    esp_zb_cluster_add_manufacturer_attr(color_cluster, ESP_ZB_ZCL_CLUSTER_ID_COLOR_CONTROL,
+        0xF012, 0x1234, ESP_ZB_ZCL_ATTR_TYPE_U32, ESP_ZB_ZCL_ATTR_ACCESS_READ_WRITE, &attr_segment_1_config);
+    esp_zb_cluster_add_manufacturer_attr(color_cluster, ESP_ZB_ZCL_CLUSTER_ID_COLOR_CONTROL,
+        0xF013, 0x1234, ESP_ZB_ZCL_ATTR_TYPE_U32, ESP_ZB_ZCL_ATTR_ACCESS_READ_WRITE, &attr_segment_1_color);
+    esp_zb_cluster_add_manufacturer_attr(color_cluster, ESP_ZB_ZCL_CLUSTER_ID_COLOR_CONTROL,
+        0xF014, 0x1234, ESP_ZB_ZCL_ATTR_TYPE_U32, ESP_ZB_ZCL_ATTR_ACCESS_READ_WRITE, &attr_segment_2_config);
+    esp_zb_cluster_add_manufacturer_attr(color_cluster, ESP_ZB_ZCL_CLUSTER_ID_COLOR_CONTROL,
+        0xF015, 0x1234, ESP_ZB_ZCL_ATTR_TYPE_U32, ESP_ZB_ZCL_ATTR_ACCESS_READ_WRITE, &attr_segment_2_color);
+    esp_zb_cluster_add_manufacturer_attr(color_cluster, ESP_ZB_ZCL_CLUSTER_ID_COLOR_CONTROL,
+        0xF016, 0x1234, ESP_ZB_ZCL_ATTR_TYPE_U32, ESP_ZB_ZCL_ATTR_ACCESS_READ_WRITE, &attr_segment_3_config);
+    esp_zb_cluster_add_manufacturer_attr(color_cluster, ESP_ZB_ZCL_CLUSTER_ID_COLOR_CONTROL,
+        0xF017, 0x1234, ESP_ZB_ZCL_ATTR_TYPE_U32, ESP_ZB_ZCL_ATTR_ACCESS_READ_WRITE, &attr_segment_3_color);
 
     esp_zb_cluster_list_t *cluster_list = esp_zb_zcl_cluster_list_create();
     esp_zb_cluster_list_add_basic_cluster(cluster_list, basic_cluster, ESP_ZB_ZCL_CLUSTER_SERVER_ROLE);
@@ -508,10 +649,9 @@ void app_main(void)
     ESP_ERROR_CHECK(nvs_flash_init());
     ESP_ERROR_CHECK(esp_zb_platform_config(&config));
 
-    // Charger l'etat sauvegarde
     nvs_load_state(&light_state);
     
-    // Synchroniser les attributs avec l'etat charge
+    // Synchroniser attributs
     attr_effect_value = light_state.effect_id;
     attr_speed_rainbow = light_state.speed_rainbow;
     attr_speed_strobe = light_state.speed_strobe;
@@ -541,9 +681,8 @@ void app_main(void)
     effects_init(led_strip, LED_STRIP_LENGTH);
 
     ESP_LOGI(TAG, "===================================");
-    ESP_LOGI(TAG, "  WS2812 LED Controller v2.0");
-    ESP_LOGI(TAG, "  LEDs: %d | Effets: 7 | Segments: %d", LED_STRIP_LENGTH, MAX_SEGMENTS);
-    ESP_LOGI(TAG, "  NVS: on=%d level=%d effect=%d", light_state.on_off, light_state.level, light_state.effect_id);
+    ESP_LOGI(TAG, "  WS2812 LED Controller v2.1");
+    ESP_LOGI(TAG, "  LEDs: %d | Effets: 7 | Segments: 4", LED_STRIP_LENGTH);
     ESP_LOGI(TAG, "===================================");
 
     xTaskCreate(esp_zb_task, "Zigbee_main", 4096, NULL, 6, NULL);

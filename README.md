@@ -31,7 +31,7 @@ idf.py -p COM5 erase-flash && idf.py build && idf.py -p COM5 flash
 | Color XY | Couleur CIE 1931 |
 | Effets | 7 effets animes |
 | Persistance NVS | Sauvegarde etat au reboot |
-| Segments | 4 zones independantes |
+| Segments | 4 zones independantes via Z2M/HA |
 
 ### Effets disponibles
 
@@ -48,23 +48,36 @@ idf.py -p COM5 erase-flash && idf.py build && idf.py -p COM5 flash
 
 ### Segments
 
-Le mode segments permet de diviser le ruban en 4 zones independantes (0-3), chacune avec son propre effet, couleur et vitesse. Utilisation dans le code :
+4 segments independants (0-3), chacun avec son propre effet, couleur et vitesse.
 
-```c
-// Configurer segment 0: LEDs 0-19, effet rainbow, vitesse 128, couleur blanche
-effects_set_segment(0, 0, 20, EFFECT_RAINBOW, 128, 255, 255, 255);
-
-// Configurer segment 1: LEDs 20-39, effet fire, vitesse 200
-effects_set_segment(1, 20, 40, EFFECT_FIRE, 200, 255, 100, 0);
-
-// Activer/desactiver un segment
-effects_segment_enable(0, true);
-
-// Revenir au mode global (desactive tous les segments)
-effects_segments_disable_all();
+**Via Home Assistant (service MQTT):**
+```yaml
+service: mqtt.publish
+data:
+  topic: zigbee2mqtt/FRIENDLY_NAME/set
+  payload: >
+    {"segment_0": {"start": 0, "end": 20, "effect": 1, "speed": 128, "r": 255, "g": 0, "b": 0, "enabled": true}}
 ```
 
-> **Note:** Le mode segments n'est pas encore expose via Zigbee/Z2M, mais l'API est prete pour une future implementation.
+**Parametres segment:**
+| Parametre | Description |
+|-----------|-------------|
+| start | LED de debut (0-255) |
+| end | LED de fin (0-255) |
+| effect | ID effet (0-7) |
+| speed | Vitesse (1-255) |
+| r, g, b | Couleur RGB (0-255) |
+| enabled | Activer/desactiver |
+
+**Exemple multi-segments:**
+```yaml
+# Segment 0: LEDs 0-19, rainbow
+{"segment_0": {"start": 0, "end": 20, "effect": 1, "speed": 128, "r": 255, "g": 255, "b": 255, "enabled": true}}
+# Segment 1: LEDs 20-39, fire
+{"segment_1": {"start": 20, "end": 40, "effect": 4, "speed": 200, "r": 255, "g": 100, "b": 0, "enabled": true}}
+# Desactiver segment
+{"segment_0": {"enabled": false}}
+```
 
 ---
 
