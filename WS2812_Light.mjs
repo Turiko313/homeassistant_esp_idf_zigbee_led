@@ -16,19 +16,10 @@ const definition = {
     
     exposes: [
         e.light_brightness_colorxy(),
-        e.effect().withAccess(ea.SET).withValues(['none', 'rainbow', 'strobe', 'twinkle']),
-        exposes.numeric('speed_rainbow', ea.SET)
-            .withValueMin(1)
-            .withValueMax(255)
-            .withDescription('Vitesse Rainbow (1=lent, 255=rapide)'),
-        exposes.numeric('speed_strobe', ea.SET)
-            .withValueMin(1)
-            .withValueMax(255)
-            .withDescription('Vitesse Strobe (1=lent, 255=rapide)'),
-        exposes.numeric('speed_twinkle', ea.SET)
-            .withValueMin(1)
-            .withValueMax(255)
-            .withDescription('Vitesse Twinkle (1=lent, 255=rapide)'),
+        exposes.enum('effect', ea.STATE_SET, ['none', 'rainbow', 'strobe', 'twinkle']),
+        exposes.numeric('speed_rainbow', ea.STATE_SET).withValueMin(1).withValueMax(255),
+        exposes.numeric('speed_strobe', ea.STATE_SET).withValueMin(1).withValueMax(255),
+        exposes.numeric('speed_twinkle', ea.STATE_SET).withValueMin(1).withValueMax(255),
     ],
     
     fromZigbee: [
@@ -49,15 +40,10 @@ const definition = {
                     'strobe': 2,
                     'twinkle': 3,
                 };
-                
                 const effectId = effects[value.toLowerCase()] || 0;
-                
                 await entity.write('lightingColorCtrl', {
                     '61440': {value: effectId, type: 0x20},
-                }, {
-                    manufacturerCode: 0x1234,
-                });
-                
+                }, {manufacturerCode: 0x1234});
                 return {state: {effect: value}};
             },
         },
@@ -95,13 +81,7 @@ const definition = {
     
     configure: async (device, coordinatorEndpoint, logger) => {
         const endpoint = device.getEndpoint(10);
-        
-        await reporting.bind(endpoint, coordinatorEndpoint, [
-            'genOnOff',
-            'genLevelCtrl',
-            'lightingColorCtrl',
-        ]);
-        
+        await reporting.bind(endpoint, coordinatorEndpoint, ['genOnOff', 'genLevelCtrl', 'lightingColorCtrl']);
         await reporting.onOff(endpoint);
         await reporting.brightness(endpoint);
     },
