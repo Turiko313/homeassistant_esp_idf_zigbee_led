@@ -15,9 +15,8 @@ const definition = {
     description: 'ESP32-H2 WS2812 LED Strip Controller avec effets',
     
     exposes: [
-        e.light_brightness_colorxy(),
-        exposes.enum('effect', ea.SET, ['none', 'rainbow', 'strobe', 'twinkle'])
-            .withDescription('Effet d\'animation'),
+        // Effets integres a l'entite Light (pas de select separe)
+        e.light_brightness_colorxy().withEffects(['none', 'rainbow', 'strobe', 'twinkle']),
         exposes.numeric('speed_rainbow', ea.SET)
             .withValueMin(1)
             .withValueMax(255)
