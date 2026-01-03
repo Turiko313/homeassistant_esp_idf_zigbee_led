@@ -14,9 +14,10 @@ const definition = {
     vendor: 'Custom',
     description: 'ESP32-H2 WS2812 LED Strip Controller avec effets',
     
+    extend: [],
+    
     exposes: [
-        // Effets integres a l'entite Light (pas de select separe)
-        e.light_brightness_colorxy().withEffects(['none', 'rainbow', 'strobe', 'twinkle']),
+        e.light_brightness_colorxy().withEffect(['none', 'rainbow', 'strobe', 'twinkle']),
         exposes.numeric('speed_rainbow', ea.SET)
             .withValueMin(1)
             .withValueMax(255)
@@ -40,6 +41,7 @@ const definition = {
     toZigbee: [
         tz.light_onoff_brightness,
         tz.light_color,
+        tz.effect,
         {
             key: ['effect'],
             convertSet: async (entity, key, value, meta) => {
