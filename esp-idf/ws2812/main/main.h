@@ -55,6 +55,29 @@ typedef struct {
     uint8_t speed_rainbow;      // Vitesse Rainbow (1-255)
     uint8_t speed_strobe;       // Vitesse Strobe (1-255)
     uint8_t speed_twinkle;      // Vitesse Twinkle (1-255)
+    uint8_t speed_fire;         // Vitesse Fire (1-255)
+    uint8_t speed_meteor;       // Vitesse Meteor (1-255)
+    uint8_t speed_breathing;    // Vitesse Breathing (1-255)
+    uint8_t speed_colorwipe;    // Vitesse Colorwipe (1-255)
 } light_state_t;
+
+/* ====================== NVS Keys ====================== */
+#define NVS_NAMESPACE           "ws2812_state"
+#define NVS_KEY_ON_OFF          "on_off"
+#define NVS_KEY_LEVEL           "level"
+#define NVS_KEY_COLOR_X         "color_x"
+#define NVS_KEY_COLOR_Y         "color_y"
+#define NVS_KEY_EFFECT          "effect"
+#define NVS_KEY_SPEED_RAINBOW   "spd_rainbow"
+#define NVS_KEY_SPEED_STROBE    "spd_strobe"
+#define NVS_KEY_SPEED_TWINKLE   "spd_twinkle"
+#define NVS_KEY_SPEED_FIRE      "spd_fire"
+#define NVS_KEY_SPEED_METEOR    "spd_meteor"
+#define NVS_KEY_SPEED_BREATH    "spd_breath"
+#define NVS_KEY_SPEED_WIPE      "spd_wipe"
+
+/* ====================== Fonctions NVS ====================== */
+void nvs_save_state(const light_state_t *state);
+void nvs_load_state(light_state_t *state);
 
 #endif /* MAIN_H */
