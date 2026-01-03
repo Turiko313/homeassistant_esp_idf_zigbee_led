@@ -1,6 +1,6 @@
 # Zigbee LED Strip Controller - ESP32-H2
 
-Contrôleur Zigbee pour rubans LED WS2812 avec ESP32-H2, compatible Home Assistant et Zigbee2MQTT.
+Controleur Zigbee pour rubans LED WS2812 avec ESP32-H2, compatible Home Assistant et Zigbee2MQTT.
 
 ---
 
@@ -45,6 +45,26 @@ idf.py -p COM5 erase-flash && idf.py build && idf.py -p COM5 flash
 | 5 | meteor | Comete defilante |
 | 6 | breathing | Respiration (fade) |
 | 7 | colorwipe | Balayage couleur |
+
+### Segments
+
+Le mode segments permet de diviser le ruban en 4 zones independantes (0-3), chacune avec son propre effet, couleur et vitesse. Utilisation dans le code :
+
+```c
+// Configurer segment 0: LEDs 0-19, effet rainbow, vitesse 128, couleur blanche
+effects_set_segment(0, 0, 20, EFFECT_RAINBOW, 128, 255, 255, 255);
+
+// Configurer segment 1: LEDs 20-39, effet fire, vitesse 200
+effects_set_segment(1, 20, 40, EFFECT_FIRE, 200, 255, 100, 0);
+
+// Activer/desactiver un segment
+effects_segment_enable(0, true);
+
+// Revenir au mode global (desactive tous les segments)
+effects_segments_disable_all();
+```
+
+> **Note:** Le mode segments n'est pas encore expose via Zigbee/Z2M, mais l'API est prete pour une future implementation.
 
 ---
 
