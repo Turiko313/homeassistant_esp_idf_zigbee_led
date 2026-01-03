@@ -1,112 +1,86 @@
 # Zigbee LED Strip Controller - ESP32-H2
 
-Contrôleur Zigbee minimaliste pour rubans LED WS2812/WS2812B avec ESP32-H2, compatible Home Assistant et Zigbee2MQTT.
+Contrôleur Zigbee pour rubans LED WS2812 avec ESP32-H2, compatible Home Assistant et Zigbee2MQTT.
 
 ---
 
-## ?? Démarrage rapide
+## Demarrage rapide
 
-### 1. Matériel requis
-
+### Materiel requis
 - **ESP32-H2** (module avec antenne Zigbee)
-- **Ruban LED WS2812/WS2812B** (5V, adressable)
-- **Alimentation 5V** adaptée au nombre de LEDs
+- **Ruban LED WS2812/WS2812B** (5V)
+- **Alimentation 5V**
 
-**Connexions :**
-- ESP32-H2 GPIO 5 ? WS2812 DIN
-- ESP32-H2 GND ? WS2812 GND
-- Alimentation 5V ? WS2812 5V
+**Connexions :** GPIO 5 ? DIN | GND ? GND | 5V ? 5V
 
-### 2. Versions requises
-
-| Composant | Version |
-|-----------|---------|
-| **ESP-IDF** | >= 5.0 |
-| **esp-zboss-lib** | 1.6.4 |
-| **esp-zigbee-lib** | 1.6.4 |
-| **led_strip** | ^2.5.0 |
-
-### 3. Compiler et flasher
-
+### Compiler et flasher
 ```bash
 cd esp-idf/ws2812
 idf.py set-target esp32h2
-idf.py -p COM5 erase-flash && idf.py clean && idf.py build && idf.py -p COM5 flash
+idf.py -p COM5 erase-flash && idf.py build && idf.py -p COM5 flash
 ```
-
-?? Remplacez `COM5` par votre port COM (COM3, COM4, etc.)
 
 ---
 
-## ? Fonctionnalités
+## Fonctionnalites
 
-| Fonctionnalité | Description |
+| Fonctionnalite | Description |
 |----------------|-------------|
-| ? **ON/OFF** | Allumer/éteindre |
-| ? **Brightness** | Luminosité 0-254 |
-| ? **Color XY** | Couleur CIE 1931 (picker de couleur) |
-| ? **Effets** | Rainbow, Strobe, Twinkle |
+| ON/OFF | Allumer/eteindre |
+| Brightness | Luminosite 0-254 |
+| Color XY | Couleur CIE 1931 |
+| Effets | 7 effets animes |
+| Persistance NVS | Sauvegarde etat au reboot |
+| Segments | 4 zones independantes |
 
 ### Effets disponibles
 
 | ID | Effet | Description |
 |----|-------|-------------|
-| 0 | None | Couleur fixe |
-| 1 | Rainbow | Arc-en-ciel défilant |
-| 2 | Strobe | Clignotement rapide |
-| 3 | Twinkle | Scintillement aléatoire (étoiles) |
+| 0 | none | Couleur fixe |
+| 1 | rainbow | Arc-en-ciel defilant |
+| 2 | strobe | Clignotement rapide |
+| 3 | twinkle | Scintillement etoiles |
+| 4 | fire | Effet feu |
+| 5 | meteor | Comete defilante |
+| 6 | breathing | Respiration (fade) |
+| 7 | colorwipe | Balayage couleur |
 
 ---
 
-## ?? Configuration
+## Configuration
 
-**Nombre de LEDs :**
 ```c
-// esp-idf/ws2812/main/main.c - ligne 18
-#define LED_STRIP_LENGTH    60  // Changez ici
+// esp-idf/ws2812/main/main.c
+#define LED_STRIP_GPIO      5    // GPIO Data
+#define LED_STRIP_LENGTH    60   // Nombre de LEDs
 ```
-
-**GPIO Data :**
-```c
-// esp-idf/ws2812/main/main.c - ligne 17
-#define LED_STRIP_GPIO      5   // Changez ici
-```
-
-Recompilez après modification.
 
 ---
 
-## ?? Converter Zigbee2MQTT
+## Converter Zigbee2MQTT
 
-Pour activer les effets dans Zigbee2MQTT :
-
-1. **Dans Zigbee2MQTT** ? Settings ? External converters ? Add new converter
-2. **Copiez le contenu** de `WS2812_Light.mjs` (à la racine du projet)
-3. **Sauvegardez et redémarrez** Zigbee2MQTT
-4. **Supprimez et re-pairez** l'appareil
-
-Le converter expose :
-- Lumière avec luminosité et couleur XY
-- Sélecteur d'effet (none, rainbow, strobe, twinkle)
+1. Zigbee2MQTT ? Settings ? External converters ? Add
+2. Coller le contenu de `WS2812_Light.mjs`
+3. Sauvegarder et redemarrer Z2M
+4. Re-pairer l'appareil
 
 ---
 
-## ?? Structure du projet
+## Structure
 
 ```
-??? WS2812_Light.mjs          # Converter Zigbee2MQTT
-??? esp-idf/ws2812/
-?   ??? main/
-?   ?   ??? main.c            # Code principal
-?   ?   ??? main.h            # Configuration Zigbee
-?   ?   ??? effects.c         # Système d'effets LED
-?   ?   ??? effects.h         # Définitions des effets
-?   ??? CMakeLists.txt
+??? WS2812_Light.mjs      # Converter Z2M
+??? esp-idf/ws2812/main/
+?   ??? main.c            # Code principal + NVS
+?   ??? main.h            # Config Zigbee
+?   ??? effects.c         # Systeme d'effets
+?   ??? effects.h         # Definitions effets
 ??? README.md
 ```
 
 ---
 
-## ?? Licence
+## Licence
 
 MIT License
