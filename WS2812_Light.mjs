@@ -16,6 +16,7 @@ const definition = {
     
     exposes: [
         e.light_brightness_colorxy(),
+        e.effect().withAccess(ea.SET).withValues(['none', 'rainbow', 'strobe', 'twinkle']),
         exposes.numeric('speed_rainbow', ea.SET)
             .withValueMin(1)
             .withValueMax(255)
