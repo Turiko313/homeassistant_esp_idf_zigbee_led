@@ -38,7 +38,7 @@ static light_state_t light_state = {
     .speed_colorwipe = 128
 };
 
-static uint8_t last_level_non_zero = 200;
+static uint8_t last_level_non_zero = 254;  // Valeur par defaut: 100% au lieu de ~78%
 
 // Stockage persistant des attributs manufacturer-specific
 static uint8_t attr_effect_value = 0;
@@ -278,10 +278,8 @@ static esp_err_t zb_attribute_handler(const esp_zb_zcl_set_attr_value_message_t 
                 if (new_on && !light_state.on_off) {
                     light_state.on_off = true;
                     if (light_state.level == 0) {
-                        light_state.level = 128;
-                        last_level_non_zero = light_state.level;
-                        set_zcl_attr_u8(HA_ESP_LIGHT_ENDPOINT, ESP_ZB_ZCL_CLUSTER_ID_LEVEL_CONTROL,
-                            ESP_ZB_ZCL_ATTR_LEVEL_CONTROL_CURRENT_LEVEL_ID, light_state.level);
+                        // Utiliser le dernier niveau non-zero, avec un minimum de 3 (~1%)
+                        light_state.level = (last_level_non_zero < 3) ? 3 : last_level_non_zero;
                         effects_set_brightness(light_state.level);
                     }
                 } else if (!new_on && light_state.on_off) {
@@ -300,7 +298,10 @@ static esp_err_t zb_attribute_handler(const esp_zb_zcl_set_attr_value_message_t 
             if (message->attribute.id == ESP_ZB_ZCL_ATTR_LEVEL_CONTROL_CURRENT_LEVEL_ID &&
                 message->attribute.data.type == ESP_ZB_ZCL_ATTR_TYPE_U8) {
                 light_state.level = message->attribute.data.value ? *(uint8_t *)message->attribute.data.value : light_state.level;
-                if (light_state.level > 0) last_level_non_zero = light_state.level;
+                // Garantir un niveau minimum de 3 (~1%) pour eviter de rester a 0
+                if (light_state.level > 0) {
+                    last_level_non_zero = (light_state.level < 3) ? 3 : light_state.level;
+                }
                 ESP_LOGI(TAG, "LEVEL -> %d", light_state.level);
                 
                 effects_set_brightness(light_state.level);

@@ -14,7 +14,7 @@
 
 // Timeout pour End Device (ZED) - évite d'être exclu du réseau si endormi trop longtemps
 #define ED_AGING_TIMEOUT                ESP_ZB_ED_AGING_TIMEOUT_64MIN
-#define ED_KEEP_ALIVE                   3000    // ms - poll rate vers parent
+#define ED_KEEP_ALIVE                   1000    // ms - poll rate vers parent (plus fréquent)
 
 // Endpoint Zigbee pour la lumière (doit être unique si plusieurs endpoints)
 #define HA_ESP_LIGHT_ENDPOINT           10
@@ -23,6 +23,8 @@
 #define ESP_ZB_PRIMARY_CHANNEL_MASK     ESP_ZB_TRANSCEIVER_ALL_CHANNELS_MASK
 
 /* ================= Configuration rôle ZED (End Device) ================ */
+/* Pour passer en Router (plus stable mais consomme plus), changer ESP_ZB_DEVICE_TYPE_ED 
+   en ESP_ZB_DEVICE_TYPE_ROUTER et commenter la section nwk_cfg.zed_cfg */
 #define ESP_ZB_ZED_CONFIG()                                             \
     {                                                                   \
         .esp_zb_role = ESP_ZB_DEVICE_TYPE_ED,                           \
@@ -32,6 +34,18 @@
             .keep_alive = ED_KEEP_ALIVE,                                \
         },                                                              \
     }
+
+/* Config alternative en mode Router (décommenter pour utiliser) */
+/*
+#define ESP_ZB_ROUTER_CONFIG()                                          \
+    {                                                                   \
+        .esp_zb_role = ESP_ZB_DEVICE_TYPE_ROUTER,                       \
+        .install_code_policy = INSTALLCODE_POLICY_ENABLE,               \
+        .nwk_cfg.zczr_cfg = {                                           \
+            .max_children = 10,                                         \
+        },                                                              \
+    }
+*/
 
 /* ================= Configuration radio et hôte par défaut =========== */
 #define ESP_ZB_DEFAULT_RADIO_CONFIG()                           \

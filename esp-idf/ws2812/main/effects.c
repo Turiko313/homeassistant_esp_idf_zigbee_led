@@ -136,7 +136,7 @@ static void effect_fire(uint32_t frame, uint16_t start, uint16_t end)
 {
     if (g_led_heat == NULL) return;
     
-    uint16_t len = end - start;
+    (void)frame;  // Non utilise
     
     // Refroidissement aleatoire
     for (uint16_t i = start; i < end; i++) {
@@ -181,11 +181,9 @@ static void effect_meteor(uint32_t frame, uint16_t start, uint16_t end, rgb_colo
     // Fade tout le ruban
     for (uint16_t i = start; i < end; i++) {
         if ((esp_random() % 10) > 3) {
-            uint8_t r, g, b;
-            // Lire et diminuer (fade)
-            // Simplification: on met juste a 0 les anciennes positions
+            // Fade aleatoire pour effet trainee
+            led_strip_set_pixel(g_led_strip, i, 0, 0, 0);
         }
-        led_strip_set_pixel(g_led_strip, i, 0, 0, 0);
     }
     
     // Dessiner le meteor
