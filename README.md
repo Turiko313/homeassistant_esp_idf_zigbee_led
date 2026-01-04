@@ -46,11 +46,21 @@ idf.py -p COM5 erase-flash && idf.py build && idf.py -p COM5 flash
 | 6 | breathing | Respiration (fade) |
 | 7 | colorwipe | Balayage couleur |
 
-### Segments
+---
 
-4 segments independants (0-3), chacun avec son propre effet, couleur et vitesse.
+## Segments
 
-**Via Home Assistant (service MQTT):**
+Les segments permettent de diviser votre ruban LED en **4 zones independantes** (0-3), chacune pouvant avoir :
+- Son propre **effet** (rainbow, fire, etc.)
+- Sa propre **couleur** RGB
+- Sa propre **vitesse** d'animation
+- Son propre etat **actif/inactif**
+
+> **Note :** Quand au moins un segment est actif, les effets globaux sont desactives automatiquement.
+
+### Configuration via Home Assistant
+
+**Service MQTT Publish :**
 ```yaml
 service: mqtt.publish
 data:
@@ -59,25 +69,105 @@ data:
     {"segment_0": {"start": 0, "end": 20, "effect": 1, "speed": 128, "r": 255, "g": 0, "b": 0, "enabled": true}}
 ```
 
-**Parametres segment:**
-| Parametre | Description |
-|-----------|-------------|
-| start | LED de debut (0-255) |
-| end | LED de fin (0-255) |
-| effect | ID effet (0-7) |
-| speed | Vitesse (1-255) |
-| r, g, b | Couleur RGB (0-255) |
-| enabled | Activer/desactiver |
-
-**Exemple multi-segments:**
-```yaml
-# Segment 0: LEDs 0-19, rainbow
-{"segment_0": {"start": 0, "end": 20, "effect": 1, "speed": 128, "r": 255, "g": 255, "b": 255, "enabled": true}}
-# Segment 1: LEDs 20-39, fire
-{"segment_1": {"start": 20, "end": 40, "effect": 4, "speed": 200, "r": 255, "g": 100, "b": 0, "enabled": true}}
-# Desactiver segment
-{"segment_0": {"enabled": false}}
+**Ou via Developer Tools > States > entity > Set :**
+```json
+{
+  "segment_0": "{\"start\":0,\"end\":20,\"effect\":1,\"speed\":128,\"r\":255,\"g\":0,\"b\":0,\"enabled\":true}"
+}
 ```
+
+### Parametres segment
+
+| Parametre | Type | Plage | Description |
+|-----------|------|-------|-------------|
+| `start` | int | 0-255 | Index LED de debut (inclus) |
+| `end` | int | 0-255 | Index LED de fin (exclus) |
+| `effect` | int | 0-7 | ID de l'effet (voir tableau effets) |
+| `speed` | int | 1-255 | Vitesse animation (1=lent, 255=rapide) |
+| `r` | int | 0-255 | Composante rouge RGB |
+| `g` | int | 0-255 | Composante verte RGB |
+| `b` | int | 0-255 | Composante bleue RGB |
+| `enabled` | bool | true/false | Activer/desactiver le segment |
+
+> **Astuce :** `end` est **exclusif**. Pour controler les LEDs 0 a 19 (20 LEDs), utilisez `start: 0, end: 20`.
+
+### Exemples pratiques
+
+#### 1. Ruban divise en 3 zones colorees
+```yaml
+# Zone 1 : Rainbow (LEDs 0-19) - la couleur RGB est ignoree pour cet effet
+{"segment_0": {"start": 0, "end": 20, "effect": 1, "speed": 100, "r": 0, "g": 0, "b": 0, "enabled": true}}
+
+# Zone 2 : Feu orange (LEDs 20-39)
+{"segment_1": {"start": 20, "end": 40, "effect": 4, "speed": 180, "r": 255, "g": 100, "b": 0, "enabled": true}}
+
+# Zone 3 : Bleu breathing (LEDs 40-59)
+{"segment_2": {"start": 40, "end": 60, "effect": 6, "speed": 60, "r": 0, "g": 100, "b": 255, "enabled": true}}
+```
+
+#### 2. Effet de "barre de progression"
+```yaml
+# Segment 0 : Vert fixe (progres complet)
+{"segment_0": {"start": 0, "end": 30, "effect": 0, "speed": 128, "r": 0, "g": 255, "b": 0, "enabled": true}}
+
+# Segment 1 : Meteor orange (en progression)
+{"segment_1": {"start": 30, "end": 35, "effect": 5, "speed": 255, "r": 255, "g": 150, "b": 0, "enabled": true}}
+
+# Segment 2 : Reste du ruban eteint
+{"segment_2": {"start": 35, "end": 60, "effect": 0, "speed": 128, "r": 0, "g": 0, "b": 0, "enabled": true}}
+```
+
+#### 3. Effet ambiance TV (backlight)
+```yaml
+# Haut : Rainbow lent
+{"segment_0": {"start": 0, "end": 15, "effect": 1, "speed": 50, "r": 255, "g": 255, "b": 255, "enabled": true}}
+
+# Cotes : Twinkle bleu
+{"segment_1": {"start": 15, "end": 30, "effect": 3, "speed": 120, "r": 0, "g": 50, "b": 255, "enabled": true}}
+{"segment_2": {"start": 30, "end": 45, "effect": 3, "speed": 120, "r": 0, "g": 50, "b": 255, "enabled": true}}
+
+# Bas : Breathing violet
+{"segment_3": {"start": 45, "end": 60, "effect": 6, "speed": 80, "r": 150, "g": 0, "b": 255, "enabled": true}}
+```
+
+#### 4. Desactiver tous les segments
+```yaml
+{"segment_0": {"enabled": false}}
+{"segment_1": {"enabled": false}}
+{"segment_2": {"enabled": false}}
+{"segment_3": {"enabled": false}}
+```
+
+> **Note :** Apres desactivation des segments, vous pouvez reactiver les effets globaux via l'entite `effect`.
+
+### Automation Home Assistant (exemple)
+
+**Activer segments au coucher du soleil :**
+```yaml
+automation:
+  - alias: "LED Segments Soir"
+    trigger:
+      - platform: sun
+        event: sunset
+    action:
+      - service: mqtt.publish
+        data:
+          topic: zigbee2mqtt/ruban_salon/set
+          payload: >
+            {"segment_0": {"start": 0, "end": 30, "effect": 6, "speed": 50, "r": 255, "g": 100, "b": 0, "enabled": true}}
+      - service: mqtt.publish
+        data:
+          topic: zigbee2mqtt/ruban_salon/set
+          payload: >
+            {"segment_1": {"start": 30, "end": 60, "effect": 4, "speed": 80, "r": 255, "g": 50, "b": 0, "enabled": true}}
+```
+
+### Limitations
+
+- **Maximum 4 segments** actifs simultanement
+- Les segments peuvent **se chevaucher** (le dernier defini a la priorite)
+- La configuration est **volatile** : elle ne persiste pas au reboot (sauf si sauvegardee dans NVS - a implementer)
+- Les segments desactivent automatiquement l'effet global
 
 ---
 
