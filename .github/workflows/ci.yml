@@ -24,3 +24,4 @@ jobs:
           cd esp-idf/ws2812
           docker run --rm -v "$PWD:/project" -w /project -e IDF_TARGET=esp32h2 \
             espressif/idf:v5.5.2 idf.py build
+          python3 tests/verify_firmware.py
